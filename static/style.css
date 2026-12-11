@@ -302,40 +302,73 @@ td.wrap { overflow-wrap: anywhere; }
 }
 .toast.err { background: var(--danger); }
 
-/* ---------- телефон */
+/* общие для новых элементов */
+.toolbar button.period { border: 0; background: none; cursor: pointer; padding: 6px 4px; color: var(--text); font: inherit; font-weight: 600; font-size: 16px; }
+.icon-only { display: none; }
+.empty.small { padding: 8px 12px; font-size: 13px; text-align: left; border-style: dashed; }
+
+/* ---------- телефон: как обычное мобильное приложение */
 @media (max-width: 760px) {
-  .topbar { padding: 8px 10px; gap: 8px; }
-  .nav-btn { flex-direction: column; gap: 2px; padding: 4px 8px; font-size: 10px; min-height: 44px; }
-  .nav-btn .ico { font-size: 17px; }
+  body { font-size: 16px; }
+  input, select, textarea { font-size: 16px; } /* без этого iPhone увеличивает страницу при вводе */
+
+  /* шапка: название + значки меню */
+  .topbar { padding: 6px 8px; gap: 6px; padding-top: max(6px, env(safe-area-inset-top)); }
+  .topbar .title { font-size: 15px; gap: 8px; }
+  .topbar .title img { width: 26px; height: 26px; }
+  .topbar .who { display: none; }
+  .topbar .title { flex: none; }
+  .topbar .title > div { display: none; } /* на телефоне — только значок, чтобы влезли кнопки меню */
+  .topnav { gap: 2px; flex: 1; justify-content: space-around; }
+  .nav-btn { flex-direction: column; gap: 1px; padding: 4px 6px; font-size: 10px; min-height: 44px; min-width: 44px; background: transparent; }
+  .nav-btn .ico { font-size: 18px; }
+  .nav-btn.exit { border: 0; }
+
+  /* строка навигации: ‹ дата › Сегодня 🔍 — закреплена под шапкой */
+  .toolbar { position: sticky; z-index: 9; flex-wrap: nowrap; gap: 6px; padding: 6px 8px; }
+  .toolbar .nav { display: contents; }
+  .toolbar .nav .btn:nth-child(1) { order: 1; }
+  .toolbar .period { order: 2; flex: 1; min-width: 0; text-align: center; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+  .toolbar .nav .btn:nth-child(3) { order: 3; }
+  .toolbar .nav .btn:nth-child(2) { order: 4; padding: 7px 10px; }
+  .icon-only { display: inline-block; order: 5; padding: 7px 10px; }
+  .toolbar .btn { min-height: 40px; }
+  .toolbar .grow, .toolbar input[type=date], .toolbar input[type=search] { display: none; }
+  .toolbar.searching { flex-wrap: wrap; }
+  .toolbar.searching input[type=search] { display: block; order: 10; flex: 1 1 100%; max-width: none; }
+
+  /* переключатель видов — нижняя панель */
+  .toolbar .seg { position: fixed; z-index: 9; left: 0; right: 0; bottom: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+    background: var(--panel); padding-bottom: env(safe-area-inset-bottom, 0px); display: flex; }
+  .toolbar .seg button { flex: 1; min-height: 54px; font-size: 15px; }
+  .toolbar .seg button.on { background: none; color: var(--now); font-weight: 700; box-shadow: inset 0 3px 0 var(--now); }
+
+  main, main.grid-mode { padding: 8px 8px 150px; }
   .add-desktop { display: none; }
-  .fab { display: block; }
-  .ucard { grid-template-columns: 1fr; }
-  .cal-gutter, .cal-times { width: 40px; }
-  .cal-time { right: 4px; font-size: 10px; }
-  .cal-body { height: calc(100dvh - 300px); }
-  main.grid-mode .summary + .cal .cal-body { height: calc(100dvh - 340px); }
-  main.grid-mode { padding: 8px; }
-  .cols-7 .dh-num { font-size: 15px; width: 28px; height: 28px; line-height: 28px; }
-  .cols-7 .dh-wd { font-size: 9px; }
-  .cols-7 .ev { padding: 1px 3px; font-size: 10px; border-radius: 4px; }
-  .cols-7 .ev-time, .cols-7 .ev-meta { display: none; }
-  .cols-7 .ev-title { white-space: normal; word-break: break-word; }
-  .toolbar { padding: 10px 12px; }
-  .toolbar .grow { display: none; }
-  .toolbar .seg { flex: 1 1 100%; }
-  .toolbar .seg button { flex: 1; }
-  .toolbar .nav { flex: 1; }
-  .toolbar .nav .btn:nth-child(2) { flex: 1; }
-  .toolbar input[type=date] { flex: 0 0 auto; }
-  .toolbar input[type=search] { max-width: none; flex: 1 1 100%; order: 10; }
-  .toolbar .period { flex: 1 1 100%; order: -1; margin: 0; text-align: center; }
-  main { padding: 12px; }
-  .mtg { grid-template-columns: 64px 1fr; }
+  .fab { display: block; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); right: 14px; }
+  .toast { bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
+  .summary { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
+  .summary .chip { white-space: nowrap; }
+
+  /* сетка дня — в общей прокрутке страницы, без «окна в окне» */
+  .cal-body, main.grid-mode .summary + .cal .cal-body { height: auto; overflow: visible; min-height: 0; }
+  .cal-gutter, .cal-times { width: 42px; }
+  .cal-time { right: 5px; font-size: 11px; }
+  .cal-col { background-image: linear-gradient(to bottom, var(--line) 1px, transparent 1px); }
+  .ev { font-size: 13px; padding: 4px 8px; border-radius: 7px; }
+
+  /* списки */
+  .day-block h2 { cursor: pointer; }
+  .mtg { grid-template-columns: 64px 1fr; padding: 12px; }
   .badges { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; }
   .gap { padding-left: 76px; }
-  .week { grid-template-columns: 1fr; }
-  .week .col { min-height: 0; }
+  .ucard { grid-template-columns: 1fr; }
+
+  /* окна — снизу на весь экран */
   .overlay { padding: 0; align-items: flex-end; }
-  .modal { max-height: 94vh; border-radius: 16px 16px 0 0; }
+  .modal { max-height: 100vh; max-height: 100dvh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .modal footer .btn { min-height: 44px; }
+  .dt-row { grid-template-columns: 1fr 1fr; }
+  .dt-row > :first-child { grid-column: 1 / -1; }
   .hide-mobile { display: none; }
 }
