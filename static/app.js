@@ -205,11 +205,19 @@ function renderShell() {
       load();
     } }, label));
   }
-  const period = h("span", { class: "period" });
   const dateInput = h("input", { type: "date", value: state.cursor, "aria-label": "Перейти к дате",
     onchange: (e) => { if (e.target.value) { state.cursor = e.target.value; load(); } } });
-  const search = h("input", { type: "search", placeholder: "🔍 Поиск", value: state.search,
+  // нажатие на дату открывает выбор даты
+  const period = h("button", { class: "period", type: "button", title: "Выбрать дату", onclick: () => {
+    try { if (dateInput.showPicker) { dateInput.showPicker(); return; } } catch (e) { /* ignore */ }
+    dateInput.focus();
+  } });
+  const search = h("input", { type: "search", placeholder: "Поиск по теме, месту, участникам", value: state.search,
     oninput: (e) => { state.search = e.target.value.trim().toLowerCase(); renderMain(); } });
+  const searchBtn = h("button", { class: "btn icon-only", type: "button", "aria-label": "Поиск", onclick: () => {
+    const on = toolbar.classList.toggle("searching");
+    if (on) search.focus(); else { search.value = ""; state.search = ""; renderMain(); }
+  } }, "🔍");
 
   const toolbar = h("div", { class: "toolbar" },
     seg,
@@ -217,16 +225,23 @@ function renderShell() {
       h("button", { class: "btn", type: "button", "aria-label": "Назад", onclick: () => step(-1) }, "‹"),
       h("button", { class: "btn", type: "button", onclick: () => { state.cursor = todayStr(); load(); } }, "Сегодня"),
       h("button", { class: "btn", type: "button", "aria-label": "Вперёд", onclick: () => step(1) }, "›")),
-    period, h("span", { class: "grow" }), dateInput, search,
+    period, h("span", { class: "grow" }), dateInput, searchBtn, search,
     canEdit() ? h("button", { class: "btn primary add-desktop", type: "button", onclick: () => openMeeting(null) }, "+ Добавить совещание") : null);
 
   const main = h("main", {});
   const fab = canEdit() ? h("button", { class: "fab", type: "button", "aria-label": "Добавить совещание",
     onclick: () => openMeeting(null) }, "+ Добавить") : null;
 
-  els = { period, main, dateInput, bellBadge: bell.querySelector(".nbadge") };
+  els = { period, main, dateInput, top, toolbar, bellBadge: bell.querySelector(".nbadge") };
   document.getElementById("app").replaceChildren(top, toolbar, main, fab || "");
+  placeToolbar();
   updateBellBadge();
+}
+
+// на телефоне строка навигации закреплена сразу под шапкой
+function placeToolbar() {
+  if (!els.toolbar) return;
+  els.toolbar.style.top = isPhone() ? els.top.offsetHeight + "px" : "";
 }
 
 function step(dir) {
@@ -424,31 +439,45 @@ function renderMain() {
   if (!els.main) return;
   const [from, to] = range();
   els.dateInput.value = state.cursor;
-  if (state.view === "day") els.period.textContent = fmtDay(from);
+  const ph = isPhone();
+  HOUR = ph ? 64 : 52;
+  if (state.view === "day") els.period.textContent = ph ? fmtDay(from, { weekday: "short", day: "numeric", month: "short" }) : fmtDay(from);
   else if (state.view === "week") els.period.textContent =
-    `${fmtDay(from, { day: "numeric", month: "short" })} – ${fmtDay(to, { day: "numeric", month: "short", year: "numeric" })}`;
-  else els.period.textContent = `С ${fmtDay(from, { day: "numeric", month: "long" })} на 30 дней`;
+    `${fmtDay(from, { day: "numeric", month: "short" })} – ${fmtDay(to, ph ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" })}`;
+  else els.period.textContent = ph ? `${fmtDay(from, { day: "numeric", month: "short" })} + 30 дней` : `С ${fmtDay(from, { day: "numeric", month: "long" })} на 30 дней`;
 
   const list = filtered();
   const conflicts = conflictsOf(state.meetings);
   const nodes = [];
-  const key = state.view + from;
-  // при автообновлении сохраняем прокрутку сетки
+  const key = state.view + from + (ph ? "p" : "d");
+  // при автообновлении сохраняем прокрутку (на телефоне — прокрутку страницы, на ПК — сетки)
+  const sameKey = els.main.dataset.key === key;
   const oldBody = els.main.querySelector(".cal-body");
-  const keepScroll = oldBody && els.main.dataset.key === key ? oldBody.scrollTop : null;
+  const keepScroll = sameKey ? (ph ? "page" : oldBody ? oldBody.scrollTop : null) : null;
   els.main.dataset.key = key;
   els.main.classList.toggle("grid-mode", state.view !== "list");
   if (state.view === "day") {
     nodes.push(daySummary(state.cursor, list.filter((m) => m.day === state.cursor), conflicts));
     nodes.push(renderGrid([state.cursor], list, conflicts, keepScroll));
-  } else if (state.view === "week") {
+  } else if (state.view === "week" && !ph) {
     nodes.push(renderGrid([0, 1, 2, 3, 4, 5, 6].map((i) => addDays(from, i)), list, conflicts, keepScroll));
+  } else if (state.view === "week") {
+    // на телефоне неделя — понятный список по дням вместо 7 узких колонок
+    for (let i = 0; i < 7; i++) nodes.push(renderDay(addDays(from, i), list, conflicts, false, true));
   } else {
     const days = [...new Set(list.map((m) => m.day))];
     if (!days.length) nodes.push(h("div", { class: "empty" }, state.search ? "Ничего не найдено" : "В ближайшие 30 дней совещаний нет"));
     for (const d of days) nodes.push(renderDay(d, list, conflicts, false));
   }
   els.main.replaceChildren(...nodes);
+
+  // телефон: при смене вида/периода — к началу списка (в неделе — к сегодняшнему дню)
+  if (ph && !sameKey && state.view !== "day") {
+    requestAnimationFrame(() => {
+      const t = state.view === "week" ? els.main.querySelector(".day-block.is-today") : null;
+      window.scrollTo({ top: t ? Math.max(0, t.getBoundingClientRect().top + window.scrollY - stickyHeight() - 8) : 0 });
+    });
+  }
 }
 
 function daySummary(day, items, conflicts) {
@@ -464,7 +493,15 @@ function daySummary(day, items, conflicts) {
 }
 
 // ---------------------------------------------------------------- сетка по часам (день / неделя)
-const HOUR_PX = 52;
+let HOUR = 52; // высота часа в сетке; на телефоне больше, чтобы попадать пальцем
+const isPhone = () => window.matchMedia("(max-width: 760px)").matches;
+const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
+try { history.scrollRestoration = "manual"; } catch (e) { /* прокрутку выставляем сами */ }
+
+function stickyHeight() {
+  const t = document.querySelector(".topbar"), b = document.querySelector(".toolbar");
+  return (t ? t.offsetHeight : 0) + (b ? b.offsetHeight : 0);
+}
 
 function goDay(d) {
   state.cursor = d; state.view = "day"; localStorage.setItem("view", "day");
@@ -486,19 +523,24 @@ function renderGrid(days, list, conflicts, keepScroll) {
 
   const body = h("div", { class: "cal-body" });
   const times = h("div", { class: "cal-times" });
+  times.style.height = 24 * HOUR + "px";
   for (let i = 1; i < 24; i++) {
     const t = h("div", { class: "cal-time" }, pad(i) + ":00");
-    t.style.top = i * HOUR_PX + "px";
+    t.style.top = i * HOUR + "px";
     times.append(t);
   }
   const cols = h("div", { class: "cal-cols" });
+  // на сенсорном экране тап по пустому месту не создаёт совещание: его легко задеть при прокрутке
+  const tapToAdd = canEdit() && !isTouch();
   for (const d of days) {
-    const col = h("div", { class: "cal-col" + (d === today ? " today" : "") + (canEdit() ? " clickable" : "") });
-    if (canEdit()) {
+    const col = h("div", { class: "cal-col" + (d === today ? " today" : "") + (tapToAdd ? " clickable" : "") });
+    col.style.height = 24 * HOUR + "px";
+    col.style.backgroundSize = `100% ${HOUR}px`;
+    if (tapToAdd) {
       // клик по пустому месту — новое совещание на это время
       col.addEventListener("click", (e) => {
         if (e.target !== col) return;
-        const mins = Math.min(Math.floor((e.offsetY / HOUR_PX) * 2) * 30, 23 * 60);
+        const mins = Math.min(Math.floor((e.offsetY / HOUR) * 2) * 30, 23 * 60);
         openMeeting(null, false, { day: d, start: `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}` });
       });
     }
@@ -506,7 +548,7 @@ function renderGrid(days, list, conflicts, keepScroll) {
     if (d === today) {
       const n = new Date();
       const line = h("div", { class: "now-line" });
-      line.style.top = ((n.getHours() * 60 + n.getMinutes()) / 60) * HOUR_PX + "px";
+      line.style.top = ((n.getHours() * 60 + n.getMinutes()) / 60) * HOUR + "px";
       col.append(line);
     }
     cols.append(col);
@@ -517,8 +559,15 @@ function renderGrid(days, list, conflicts, keepScroll) {
   // прокрутка: к первому совещанию (или к 8:00), при обновлении — туда же, где был пользователь
   const starts = list.filter((m) => days.includes(m.day)).map((m) => minutes(m.start_time));
   const first = starts.length ? Math.min(...starts) : 8 * 60;
-  const target = keepScroll !== null && keepScroll !== undefined ? keepScroll : Math.max(0, (first / 60 - 0.5) * HOUR_PX);
-  requestAnimationFrame(() => { body.scrollTop = target; });
+  const target = Math.max(0, (first / 60 - 0.5) * HOUR);
+  requestAnimationFrame(() => {
+    if (isPhone()) {
+      // на телефоне сетка в общей прокрутке страницы: прокручиваем страницу к первому совещанию
+      if (keepScroll !== "page") window.scrollTo({ top: Math.max(0, body.getBoundingClientRect().top + window.scrollY + target - stickyHeight() - 8) });
+    } else {
+      body.scrollTop = typeof keepScroll === "number" ? keepScroll : target;
+    }
+  });
   return wrap;
 }
 
@@ -561,19 +610,19 @@ function eventBlock(ev, conflict, nDays) {
     short ? null : h("div", { class: "ev-time" }, `${m.start_time} – ${m.end_time}`),
     !short && len >= 75 && m.location ? h("div", { class: "ev-meta" }, m.location) : null,
     m.status !== "planned" && !short ? h("div", { class: "ev-meta" }, STATUS[m.status]) : null);
-  el.style.top = (ev.s / 60) * HOUR_PX + 1 + "px";
-  el.style.height = Math.max((len / 60) * HOUR_PX - 3, 18) + "px";
+  el.style.top = (ev.s / 60) * HOUR + 1 + "px";
+  el.style.height = Math.max((len / 60) * HOUR - 3, 18) + "px";
   el.style.left = `calc(${(ev.col / ev.n) * 100}% + 2px)`;
   el.style.width = `calc(${100 / ev.n}% - ${nDays > 1 ? 4 : 8}px)`;
   return el;
 }
 
-function renderDay(day, list, conflicts, withSummary) {
+function renderDay(day, list, conflicts, withSummary, compactEmpty) {
   const items = list.filter((m) => m.day === day);
   const isToday = day === todayStr();
-  const block = h("section", { class: "day-block" });
+  const block = h("section", { class: "day-block" + (isToday ? " is-today" : "") });
   block.append(h("div", { class: "day-head" },
-    h("h2", {}, fmtDay(day)),
+    h("h2", { onclick: compactEmpty ? () => goDay(day) : null, title: compactEmpty ? "Открыть день" : null }, fmtDay(day)),
     isToday ? h("span", { class: "today-tag" }, "сегодня") : null,
     h("span", { class: "count" }, items.length ? `${items.length} ${plural(items.length, "совещание", "совещания", "совещаний")}` : "")));
 
@@ -589,7 +638,7 @@ function renderDay(day, list, conflicts, withSummary) {
   }
 
   if (!items.length) {
-    block.append(h("div", { class: "empty" }, state.search ? "Ничего не найдено" : "Совещаний нет"));
+    block.append(h("div", { class: "empty" + (compactEmpty ? " small" : "") }, state.search ? "Ничего не найдено" : "Совещаний нет"));
     return block;
   }
   let prevEnd = null;
@@ -731,7 +780,7 @@ function openMeeting(m, asCopy, preset) {
 
   openModal(isNew ? "Новое совещание" : "Совещание", [
     h("label", { class: "field" }, "Тема", f.title),
-    h("div", { class: "row" },
+    h("div", { class: "row dt-row" },
       h("label", { class: "field" }, "Дата", f.day),
       h("label", { class: "field" }, "С", f.start_time),
       h("label", { class: "field" }, "До", f.end_time)),
@@ -891,5 +940,11 @@ async function openAudit() {
 // ---------------------------------------------------------------- автообновление
 setInterval(() => { if (state.user && !state.user.must_change_pw && !state.modalOpen && !document.hidden) load(true); }, 30000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && state.user && !state.user.must_change_pw && !state.modalOpen) load(true); });
+// поворот экрана / смена размера окна — перерисовать под новый размер
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (els.main && !state.modalOpen) { placeToolbar(); renderMain(); } }, 200);
+});
 
 boot();
