@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: meetings-calendar
+    runtime: python
+    plan: free
+    buildCommand: python --version
+    startCommand: python server.py --host 0.0.0.0 --seed-demo --behind-proxy
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: TZ
+        value: Europe/Moscow
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: PYTHONUTF8
+        value: "1"
