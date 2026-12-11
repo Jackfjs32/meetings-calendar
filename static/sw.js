@@ -1,7 +1,7 @@
 ﻿// Service worker: оболочка приложения + push-уведомления.
 // Данные совещаний (/api/...) НЕ кэшируются — чтобы на устройстве не оставались конфиденциальные данные.
-const CACHE = "meetings-shell-v4";
-const SHELL = ["/", "/style.css?v=4", "/app.js?v=4", "/icon.svg", "/icon-192.png", "/badge-96.png", "/manifest.webmanifest"];
+const CACHE = "meetings-shell-v5";
+const SHELL = ["/", "/style.css?v=5", "/app.js?v=5", "/icon.svg", "/icon-192.png", "/badge-96.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
